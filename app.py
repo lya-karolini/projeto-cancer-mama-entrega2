@@ -271,4 +271,4 @@ st.caption(
     "Esta ferramenta é de apoio à triagem e não substitui diagnóstico médico, biópsia ou laudo histopatológico. "
     "O modelo não se aplica a outros tipos de câncer nem a exames com variáveis ausentes."
 )
-)
+
