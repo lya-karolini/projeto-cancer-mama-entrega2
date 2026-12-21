@@ -4,6 +4,7 @@ Projeto Integrador e Prática Profissional III — UEPB
 """
 
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import streamlit as st
 import joblib
@@ -17,55 +18,99 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- Estilo visual inspirado em painel executivo dark mode ---
-st.markdown("""
+# --- Paleta própria (Tema Saúde da Mulher: Rosa Magenta, Roxo e Turquesa em Dark Mode) ---
+COR_FUNDO = "#0b0f19"
+COR_CARD = "#141926"
+COR_BORDA = "#283148"
+COR_ALERTA = "#ec4899"      # Rosa Magenta (Suspeita Maligna)
+COR_ALERTA_SUAVE = "#a855f7" # Roxo (Destaque secundário)
+COR_BAIXO = "#14b8a6"       # Turquesa (Baixo Risco)
+COR_TEXTO = "#f1f5f9"
+COR_SUB = "#94a3b8"
+
+st.markdown(f"""
 <style>
-    .stApp {
-        background-color: #0e1117;
-        color: #f0f2f6;
-    }
-    .kicker {
-        color: #ff6b6b;
+    .stApp {{
+        background-color: {COR_FUNDO};
+        color: {COR_TEXTO};
+    }}
+    [data-testid="stSidebar"] {{
+        background-color: #101522;
+        border-right: 1px solid {COR_BORDA};
+    }}
+    .kicker {{
+        color: {COR_ALERTA};
         font-size: 0.78rem;
         font-weight: 700;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.14em;
         text-transform: uppercase;
-        margin-bottom: 0.25rem;
-    }
-    .hero-title {
-        font-size: 2.1rem;
+        margin-bottom: 0.3rem;
+    }}
+    .hero-title {{
+        font-size: 2.15rem;
         font-weight: 800;
         line-height: 1.2;
         color: #ffffff;
-        margin-bottom: 0.35rem;
-    }
-    .hero-sub {
-        color: #b0b8c4;
-        font-size: 1rem;
         margin-bottom: 0.4rem;
-    }
-    .hero-meta {
-        color: #7d8590;
+    }}
+    .hero-sub {{
+        color: #cbd5e1;
+        font-size: 1.02rem;
+        margin-bottom: 0.35rem;
+    }}
+    .hero-meta {{
+        color: {COR_SUB};
         font-size: 0.8rem;
-        margin-bottom: 1.4rem;
-    }
-    .kpi-card {
-        background-color: #11161f;
-        border: 1px solid #2b3441;
-        border-radius: 10px;
+        margin-bottom: 1.3rem;
+    }}
+    .kpi-card {{
+        background: linear-gradient(145deg, {COR_CARD}, #192033);
+        border: 1px solid {COR_BORDA};
+        border-top: 3px solid {COR_ALERTA_SUAVE};
+        border-radius: 12px;
         padding: 16px 18px;
         height: 100%;
-    }
-    .kpi-label {
-        color: #9aa4b2;
+    }}
+    .kpi-label {{
+        color: {COR_SUB};
         font-size: 0.8rem;
         margin-bottom: 6px;
-    }
-    .kpi-value {
+    }}
+    .kpi-value {{
         color: #ffffff;
-        font-size: 1.55rem;
+        font-size: 1.6rem;
         font-weight: 700;
-    }
+    }}
+    .section-card {{
+        background-color: {COR_CARD};
+        border: 1px solid {COR_BORDA};
+        border-radius: 12px;
+        padding: 18px 20px;
+        margin-top: 10px;
+        margin-bottom: 10px;
+    }}
+    .conclusion-box {{
+        background: linear-gradient(135deg, #141926, #1e1633);
+        border: 1px solid #3b2d5c;
+        border-left: 4px solid {COR_ALERTA};
+        border-radius: 10px;
+        padding: 20px 24px;
+        margin-top: 18px;
+    }}
+    .caption-small {{
+        color: {COR_SUB};
+        font-size: 0.78rem;
+        margin-top: 6px;
+    }}
+    /* Deixar abas mais visíveis */
+    button[data-baseweb="tab"] {{
+        color: #cbd5e1 !important;
+        font-weight: 600;
+    }}
+    button[data-baseweb="tab"][aria-selected="true"] {{
+        color: {COR_ALERTA} !important;
+        border-bottom-color: {COR_ALERTA} !important;
+    }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -89,7 +134,7 @@ def carregar_dados_padrao():
 
 modelo, COLUNAS = carregar_modelo()
 
-# --- Barra lateral (filtros e decisão) ---
+# --- Barra lateral (filtros e triagem) ---
 with st.sidebar:
     st.markdown("### Filtros e Triagem")
     corte = st.slider(
@@ -101,7 +146,7 @@ with st.sidebar:
     )
     st.caption(
         "Reduzir o corte aumenta a sensibilidade (captura mais casos suspeitos). "
-        "Aumentar o corte exige maior certeza do modelo. A decisão é da equipe médica."
+        "Aumentar o corte exige maior certeza do modelo. A decisão final é da equipe médica."
     )
 
     st.divider()
@@ -118,7 +163,7 @@ with st.sidebar:
         type=["csv"]
     )
 
-# --- Validação de dados (proteção contra coluna faltando) ---
+# --- Validação de dados ---
 if arquivo_upload is not None:
     try:
         dados = pd.read_csv(arquivo_upload)
@@ -149,16 +194,18 @@ dados["classificacao"] = dados["prob_maligno"].apply(
 
 dados_filtrados = dados[dados["classificacao"].isin(faixa_exibicao)].copy()
 alto_risco = dados_filtrados[dados_filtrados["prob_maligno"] >= corte].sort_values("prob_maligno", ascending=False)
+baixo_risco = dados_filtrados[dados_filtrados["prob_maligno"] < corte]
 
 total = len(dados_filtrados)
 qtd_alerta = len(alto_risco)
-qtd_baixo = total - qtd_alerta
+qtd_baixo = len(baixo_risco)
 pct_alerta = (qtd_alerta / total * 100) if total > 0 else 0
-pct_baixo = 100 - pct_alerta if total > 0 else 0
-raio_mediano = alto_risco["mean radius"].median() if qtd_alerta > 0 else 0
-prob_media_alerta = (alto_risco["prob_maligno"].mean() * 100) if qtd_alerta > 0 else 0
+pct_baixo = (qtd_baixo / total * 100) if total > 0 else 0
+raio_mediano_alerta = alto_risco["mean radius"].median() if qtd_alerta > 0 else 0
+raio_mediano_baixo = baixo_risco["mean radius"].median() if qtd_baixo > 0 else 0
+textura_media_alerta = alto_risco["mean texture"].mean() if qtd_alerta > 0 else 0
 
-# --- Cabeçalho estilo painel executivo ---
+# --- Cabeçalho executivo ---
 st.markdown('<div class="kicker">PAINEL DE APOIO DIAGNÓSTICO • SAÚDE DA MULHER</div>', unsafe_allow_html=True)
 st.markdown(f'<div class="hero-title">{pct_alerta:.1f}% dos exames superam o corte de alerta ({corte:.0%})</div>', unsafe_allow_html=True)
 st.markdown(
@@ -166,22 +213,22 @@ st.markdown(
     unsafe_allow_html=True
 )
 st.markdown(
-    f'<div class="hero-meta">Fonte: Breast Cancer Wisconsin (Diagnostic) • Base de {len(dados)} pacientes, 30 variáveis celulares • Atualizado em {ATUALIZADO_EM}</div>',
+    f'<div class="hero-meta">Fonte: Breast Cancer Wisconsin (Diagnostic) • Base com {len(dados)} pacientes e 30 variáveis celulares • Atualizado em {ATUALIZADO_EM}</div>',
     unsafe_allow_html=True
 )
 
 # --- Abas ---
-aba1, aba2, aba3 = st.tabs(["Panorama & Distribuição", "Lista Prioritária", "Simulador de Risco"])
+aba1, aba2, aba3 = st.tabs(["Panorama & Análises", "Lista Prioritária", "Simulador de Risco"])
 
 with aba1:
-    # Cartões de KPI
+    # Linha 1: 5 KPIs
     k1, k2, k3, k4, k5 = st.columns(5)
     cards = [
         ("Exames Analisados", f"{total}"),
         ("Taxa de Alerta", f"{pct_alerta:.1f}%"),
         ("Prioridade (Alerta)", f"{qtd_alerta}"),
         ("Baixo Risco", f"{qtd_baixo}"),
-        ("Raio Médio (Alerta)", f"{raio_mediano:.1f}" if qtd_alerta > 0 else "—"),
+        ("Raio Mediano (Alerta)", f"{raio_mediano_alerta:.1f}" if qtd_alerta > 0 else "—"),
     ]
     for col, (label, value) in zip([k1, k2, k3, k4, k5], cards):
         col.markdown(
@@ -191,7 +238,7 @@ with aba1:
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # Dois gráficos lado a lado (Donut em SVG + Barras de distribuição de risco)
+    # Linha 2: Donut + Distribuição por faixa de probabilidade
     g1, g2 = st.columns(2)
     with g1:
         st.markdown(f"#### {pct_baixo:.1f}% baixo risco, {pct_alerta:.1f}% em alerta")
@@ -199,19 +246,19 @@ with aba1:
         alerta_len = circ * (pct_alerta / 100)
         baixo_len = circ - alerta_len
         st.markdown(f"""
-        <div style="display:flex;align-items:center;justify-content:center;gap:28px;padding:18px 0;">
+        <div class="section-card" style="display:flex;align-items:center;justify-content:center;gap:30px;min-height:250px;">
             <svg width="200" height="200" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="70" fill="none" stroke="#2c7fb8" stroke-width="36"
+                <circle cx="100" cy="100" r="70" fill="none" stroke="{COR_BAIXO}" stroke-width="34"
                         stroke-dasharray="{baixo_len} {circ}" transform="rotate(-90 100 100)"/>
-                <circle cx="100" cy="100" r="70" fill="none" stroke="#e35d5b" stroke-width="36"
+                <circle cx="100" cy="100" r="70" fill="none" stroke="{COR_ALERTA}" stroke-width="34"
                         stroke-dasharray="{alerta_len} {circ}" stroke-dashoffset="-{baixo_len}"
                         transform="rotate(-90 100 100)"/>
                 <text x="100" y="96" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="700">{pct_alerta:.1f}%</text>
-                <text x="100" y="116" text-anchor="middle" fill="#9aa4b2" font-size="11">em alerta</text>
+                <text x="100" y="116" text-anchor="middle" fill="{COR_SUB}" font-size="11">em alerta</text>
             </svg>
-            <div style="font-size:0.9rem;line-height:1.9;">
-                <div><span style="display:inline-block;width:12px;height:12px;background:#2c7fb8;margin-right:8px;border-radius:2px;"></span>Baixo Risco ({pct_baixo:.1f}%)</div>
-                <div><span style="display:inline-block;width:12px;height:12px;background:#e35d5b;margin-right:8px;border-radius:2px;"></span>Alerta ({pct_alerta:.1f}%)</div>
+            <div style="font-size:0.92rem;line-height:2.1;">
+                <div><span style="display:inline-block;width:12px;height:12px;background:{COR_BAIXO};margin-right:8px;border-radius:3px;"></span>Baixo Risco ({pct_baixo:.1f}%)</div>
+                <div><span style="display:inline-block;width:12px;height:12px;background:{COR_ALERTA};margin-right:8px;border-radius:3px;"></span>Alerta ({pct_alerta:.1f}%)</div>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -223,9 +270,71 @@ with aba1:
             labels_faixa = ["0–20%", "20–40%", "40–60%", "60–80%", "80–100%"]
             dist = pd.cut(dados_filtrados["prob_maligno"], bins=bins, labels=labels_faixa, include_lowest=True)
             contagem_faixa = dist.value_counts().reindex(labels_faixa, fill_value=0)
-            st.bar_chart(contagem_faixa, color="#e35d5b")
+            st.bar_chart(contagem_faixa, color=COR_ALERTA_SUAVE, height=250)
         else:
             st.info("Selecione ao menos uma classificação na barra lateral.")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Linha 3: Ranking das 10 variáveis mais importantes + Comparativo Alerta vs Baixo Risco
+    r1, r2 = st.columns([1.3, 1])
+    with r1:
+        st.markdown("#### Top 10 características celulares mais decisivas")
+        if hasattr(modelo, "feature_importances_"):
+            importancias = pd.Series(modelo.feature_importances_, index=COLUNAS).sort_values(ascending=False).head(10)
+            st.bar_chart(importancias * 100, color=COR_ALERTA, height=280)
+            st.markdown('<div class="caption-small">Peso percentual de cada variável na decisão do classificador Random Forest.</div>', unsafe_allow_html=True)
+        else:
+            st.info("Importância de variáveis indisponível para este modelo.")
+
+    with r2:
+        st.markdown("#### Comparativo médio: Alerta vs. Baixo Risco")
+        comp_cols = ["mean radius", "mean texture", "mean perimeter"]
+        comp_labels = ["Raio Médio", "Textura Média", "Perímetro Médio"]
+        comp_df = pd.DataFrame({
+            "Alerta": [alto_risco[c].mean() if qtd_alerta > 0 else 0 for c in comp_cols],
+            "Baixo Risco": [baixo_risco[c].mean() if qtd_baixo > 0 else 0 for c in comp_cols],
+        }, index=comp_labels)
+        st.bar_chart(comp_df, color=[COR_ALERTA, COR_BAIXO], height=280)
+        st.markdown('<div class="caption-small">Tumores classificados em alerta tendem a apresentar dimensões celulares maiores.</div>', unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # Linha 4: Gráfico de dispersão (Raio Médio x Textura Média) — visualmente análogo ao mapa dos colegas
+    st.markdown("#### Dispersão celular — Raio Médio vs. Textura Média")
+    if total > 0:
+        scatter_df = dados_filtrados[["mean radius", "mean texture", "classificacao"]].rename(
+            columns={"mean radius": "Raio Médio", "mean texture": "Textura Média", "classificacao": "Classificação"}
+        )
+        st.scatter_chart(
+            scatter_df,
+            x="Raio Médio",
+            y="Textura Média",
+            color="Classificação",
+            height=320
+        )
+        st.markdown('<div class="caption-small">Cada ponto representa um exame da base Breast Cancer Wisconsin (569 registros reais).</div>', unsafe_allow_html=True)
+
+    # Linha 5: Seção Conclusão dos Dados
+    var_top = pd.Series(modelo.feature_importances_, index=COLUNAS).idxmax() if hasattr(modelo, "feature_importances_") else "N/A"
+    st.markdown(f"""
+    <div class="conclusion-box">
+        <h3 style="margin-top:0;color:#ffffff;">Conclusão dos dados</h3>
+        <p style="color:#e2e8f0;margin-bottom:8px;">
+            A análise considera <b>{total}</b> exames com o ponto de corte ajustado em <b>{corte:.0%}</b>.
+            Desse total, <b>{pct_alerta:.1f}% ({qtd_alerta} casos)</b> foram classificados em alerta para revisão prioritária
+            e <b>{pct_baixo:.1f}% ({qtd_baixo} casos)</b> em baixo risco.
+        </p>
+        <p style="color:#e2e8f0;margin-bottom:8px;">
+            O raio celular mediano dos casos em alerta foi de <b>{raio_mediano_alerta:.1f}</b> (frente a <b>{raio_mediano_baixo:.1f}</b> no grupo de baixo risco),
+            com textura média de <b>{textura_media_alerta:.1f}</b>. A variável mais determinante para o modelo foi <b>{var_top}</b>.
+        </p>
+        <p style="color:{COR_SUB};font-size:0.85rem;font-style:italic;margin-bottom:0;">
+            Nota: os indicadores variam conforme o corte de risco e os filtros selecionados na barra lateral.
+            Esta aplicação apoia a triagem inicial e não substitui biópsia, exame de imagem ou laudo médico.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
 with aba2:
     st.markdown("#### Lista de exames priorizados para revisão")
@@ -255,7 +364,7 @@ with aba2:
 
 with aba3:
     st.markdown("#### Simular um exame individual")
-    st.caption("Ajuste as principais características celulares (as demais usam a mediana da base).")
+    st.caption("Ajuste as principais características celulares (as demais utilizam a mediana da base real).")
     c1, c2, c3 = st.columns(3)
     with c1:
         v_raio = st.slider("Raio médio", float(dados["mean radius"].min()), float(dados["mean radius"].max()), float(dados["mean radius"].median()))
@@ -277,7 +386,5 @@ with aba3:
 st.divider()
 st.caption(
     f"Dados atualizados em {ATUALIZADO_EM} (Breast Cancer Wisconsin — 569 pacientes, 30 variáveis celulares). "
-    "Esta ferramenta é de apoio à triagem e não substitui diagnóstico médico, biópsia ou laudo histopatológico. "
-    "O modelo não se aplica a outros tipos de câncer nem a exames com variáveis ausentes."
+    "Esta ferramenta é de apoio à triagem e não substitui diagnóstico médico, biópsia ou laudo histopatológico."
 )
-
