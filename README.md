@@ -21,8 +21,8 @@ Treinamento: gerado em 20/12/2026 pelo script treinar.py.
 
 ## Como rodar localmente
 ```bash
-git clone <https://github.com/lya-karolini/projeto-cancer-mama-entrega2.git>
-cd <projeto-cancer-mama-entrega2>
+git clone https://github.com/lya-karolini/projeto-cancer-mama-entrega2.git
+cd projeto-cancer-mama-entrega2
 pip install -r requirements.txt
 python treinar.py
 streamlit run app.py
