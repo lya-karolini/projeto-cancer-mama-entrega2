@@ -71,8 +71,17 @@ st.markdown("""
 
 @st.cache_resource
 def carregar_modelo():
-    pacote = joblib.load(AQUI / "modelo.pkl")
-    return pacote["modelo"], pacote["colunas"]
+    try:
+        pacote = joblib.load(AQUI / "modelo.pkl")
+        return pacote["modelo"], pacote["colunas"]
+    except Exception:
+        from sklearn.datasets import load_breast_cancer
+        from sklearn.ensemble import RandomForestClassifier
+        base = load_breast_cancer(as_frame=True)
+        X, y = base.data, (base.target == 0).astype(int)
+        clf = RandomForestClassifier(n_estimators=200, random_state=42)
+        clf.fit(X, y)
+        return clf, list(X.columns)
 
 @st.cache_data
 def carregar_dados_padrao():
